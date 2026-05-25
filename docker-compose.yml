@@ -1,0 +1,16 @@
+services:
+  bot:
+    build: .
+    image: jackdiva/yt_video_summarizer:latest
+    container_name: youtube-summarizer-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./transcripts:/app/transcripts
+      - ./data:/app/data
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
