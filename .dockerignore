@@ -6,3 +6,5 @@ __pycache__
 transcripts/
 data/
 test.py
+youtube-oauth.refresh_token
+cookies.txt

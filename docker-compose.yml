@@ -9,6 +9,7 @@ services:
     volumes:
       - ./transcripts:/app/transcripts
       - ./data:/app/data
+      - ./cookies.txt:/app/cookies.txt:ro    # <--- cookies file
     logging:
       driver: "json-file"
       options:

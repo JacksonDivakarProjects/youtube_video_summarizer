@@ -1,5 +1,5 @@
 """
-Telegram handlers – intent‑routed YouTube video Q&A.
+Telegram handlers – intent‑routed YouTube video Q&A with captions + audio fallback.
 """
 
 import logging
@@ -115,7 +115,7 @@ def _get_active_video_title(chat_id: int) -> str | None:
     return index.get(vid, {}).get("title")
 
 
-# ── Optimised prompts ────────────────────────────────────────────────────
+# ── Prompts ──────────────────────────────────────────────────────────────
 SUMMARY_PROMPT = """You are an expert video summarizer. Below is the transcript of a YouTube video.
 
 TRANSCRIPT:
@@ -183,7 +183,11 @@ async def _process_video(update: Update, video: dict):
 
         if not transcript:
             await update.message.reply_text(
-                "❌ Could not retrieve transcript. The video may not have captions or audio."
+                "❌ Could not retrieve transcript. "
+                "The video may not have captions and audio download failed.\n\n"
+                "If this happens often, the bot's cookies may have expired. "
+                "Please contact the admin to refresh them.",
+                parse_mode="HTML",
             )
             processing_chats.discard(chat_id)
             return
@@ -211,16 +215,22 @@ async def _answer_question(update: Update, user_question: str):
     chat_id = update.effective_chat.id
     transcript = _get_active_transcript(chat_id)
     if not transcript:
-        await update.message.reply_text("ℹ️ No video loaded. Please paste a YouTube link first.", parse_mode="HTML")
+        await update.message.reply_text(
+            "ℹ️ No video loaded. Please paste a YouTube link first.", parse_mode="HTML"
+        )
         return
 
     title = _get_active_video_title(chat_id) or "the video"
-    await update.message.reply_text(f"🔍 Searching <b>{_esc(title)}</b>…", parse_mode="HTML")
+    await update.message.reply_text(
+        f"🔍 Searching <b>{_esc(title)}</b>…", parse_mode="HTML"
+    )
 
     groq = _get_groq()
     truncated = truncate_transcript_to_tokens(
         transcript,
-        MAX_INPUT_TOKENS - count_tokens(QA_PROMPT.replace("{transcript}", "").replace("{question}", user_question)) - 50
+        MAX_INPUT_TOKENS
+        - count_tokens(QA_PROMPT.replace("{transcript}", "").replace("{question}", user_question))
+        - 50,
     )
     prompt = QA_PROMPT.format(transcript=truncated, question=user_question)
 
@@ -254,16 +264,20 @@ async def _handle_summarize(update: Update):
     chat_id = update.effective_chat.id
     transcript = _get_active_transcript(chat_id)
     if not transcript:
-        await update.message.reply_text("ℹ️ No video loaded. Please paste a YouTube link first.", parse_mode="HTML")
+        await update.message.reply_text(
+            "ℹ️ No video loaded. Please paste a YouTube link first.", parse_mode="HTML"
+        )
         return
 
     title = _get_active_video_title(chat_id) or "the video"
-    await update.message.reply_text(f"🤖 Summarizing <b>{_esc(title)}</b>…", parse_mode="HTML")
+    await update.message.reply_text(
+        f"🤖 Summarizing <b>{_esc(title)}</b>…", parse_mode="HTML"
+    )
 
     groq = _get_groq()
     truncated = truncate_transcript_to_tokens(
         transcript,
-        MAX_INPUT_TOKENS - count_tokens(SUMMARY_PROMPT.replace("{transcript}", "")) - 50
+        MAX_INPUT_TOKENS - count_tokens(SUMMARY_PROMPT.replace("{transcript}", "")) - 50,
     )
     prompt = SUMMARY_PROMPT.format(transcript=truncated)
 
@@ -283,15 +297,19 @@ async def _handle_summarize(update: Update):
     try:
         topics = json_module.loads(raw)
     except json_module.JSONDecodeError:
-        match = re_module.search(r'\{.*\}', raw, re_module.DOTALL)
+        match = re_module.search(r"\{.*\}", raw, re_module.DOTALL)
         if match:
             try:
                 topics = json_module.loads(match.group())
             except json_module.JSONDecodeError:
-                await update.message.reply_text(f"❌ Could not parse summary. Raw:\n{raw[:500]}")
+                await update.message.reply_text(
+                    f"❌ Could not parse summary. Raw:\n{raw[:500]}"
+                )
                 return
         else:
-            await update.message.reply_text(f"❌ Could not parse summary. Raw:\n{raw[:500]}")
+            await update.message.reply_text(
+                f"❌ Could not parse summary. Raw:\n{raw[:500]}"
+            )
             return
 
     if not isinstance(topics, dict):
@@ -348,7 +366,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # 3. During processing → queue
     if chat_id in processing_chats:
         queued_questions[chat_id] = user_text
-        await update.message.reply_text("⏳ Still processing the video — I'll answer your question as soon as it's ready.")
+        await update.message.reply_text(
+            "⏳ Still processing the video — I'll answer your question as soon as it's ready."
+        )
         return
 
     # 4. Intent classification
@@ -357,7 +377,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if intent == "greeting":
         await update.message.reply_text(
             GREETING_REPLIES.get(lowered, "Hello! Send me a YouTube link to get started. 👋"),
-            parse_mode="HTML"
+            parse_mode="HTML",
         )
         return
 

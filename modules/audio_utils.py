@@ -19,6 +19,10 @@ def _get_groq():
 
 
 def download_audio(video_url: str) -> Optional[str]:
+    """
+    Download audio as mp3.
+    Uses a cookies.txt file if present (mounted as a secret).
+    """
     tmp_dir = tempfile.mkdtemp(prefix="yt_audio_")
     out_tmpl = os.path.join(tmp_dir, "audio.%(ext)s")
 
@@ -34,6 +38,14 @@ def download_audio(video_url: str) -> Optional[str]:
         }],
         "postprocessor_args": {"default": ["-ac", "1"]},
     }
+
+    # Use cookies.txt if it exists (mount path /app/cookies.txt)
+    cookie_path = "/app/cookies.txt"
+    if os.path.exists(cookie_path):
+        opts["cookiefile"] = cookie_path
+        logger.info("Using cookie file for yt-dlp")
+    else:
+        logger.warning("No cookie file found – download may fail on some videos")
 
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
