@@ -20,14 +20,15 @@ def _get_groq():
 
 def download_audio(video_url: str) -> Optional[str]:
     """
-    Download audio as mp3.
-    Uses a cookies.txt file if present (mounted as a secret).
+    Download audio via Cloudflare WARP proxy.
+    No cookies needed — works for all public videos.
     """
+
     tmp_dir = tempfile.mkdtemp(prefix="yt_audio_")
     out_tmpl = os.path.join(tmp_dir, "audio.%(ext)s")
 
     opts = {
-        "format": "bestaudio/best",
+        "format": "bestaudio[ext=m4a]/bestaudio/best",
         "outtmpl": out_tmpl,
         "quiet": True,
         "no_warnings": True,
@@ -37,21 +38,16 @@ def download_audio(video_url: str) -> Optional[str]:
             "preferredquality": "64",
         }],
         "postprocessor_args": {"default": ["-ac", "1"]},
+        "extractor_args": {"youtube": {"player_client": ["web", "android"]}},
+        "proxy": "socks5://warp:1080",
     }
-
-    # Use cookies.txt if it exists (mount path /app/cookies.txt)
-    cookie_path = "/app/cookies.txt"
-    if os.path.exists(cookie_path):
-        opts["cookiefile"] = cookie_path
-        logger.info("Using cookie file for yt-dlp")
-    else:
-        logger.warning("No cookie file found – download may fail on some videos")
 
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([video_url])
         for f in os.listdir(tmp_dir):
             if f.endswith(".mp3"):
+                logger.info("Downloaded audio via Cloudflare WARP")
                 return os.path.join(tmp_dir, f)
         logger.error("No mp3 found after download")
         return None

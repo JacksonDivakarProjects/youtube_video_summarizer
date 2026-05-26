@@ -1,4 +1,17 @@
 services:
+  warp:
+    image: caomingjun/warp:latest
+    container_name: yt-warp
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1080:1080"    # SOCKS5 proxy (only accessible inside Docker network)
+    environment:
+      - WARP_SOCKS5_PORT=1080
+    cap_add:
+      - NET_ADMIN
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=0
+
   bot:
     build: .
     image: jackdiva/yt_video_summarizer:latest
@@ -9,7 +22,8 @@ services:
     volumes:
       - ./transcripts:/app/transcripts
       - ./data:/app/data
-      - ./cookies.txt:/app/cookies.txt:ro    # <--- cookies file
+    depends_on:
+      - warp
     logging:
       driver: "json-file"
       options:
